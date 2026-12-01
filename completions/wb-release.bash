@@ -2,25 +2,25 @@
 
 
 
-_shtab_wb_option_strings=('-h' '--help' '-r' '--regenerate' '-t' '--target-release' '-v' '--version' '-y' '--yes' '-p' '--reset-packages' '-l' '--log-filename' '--no-journald-log' '--reset-url' '--prefix' '--no-preliminary-update')
+_shtab_wb_release_option_strings=('-h' '--help' '-r' '--regenerate' '-t' '--target-release' '-v' '--version' '-y' '--yes' '-p' '--reset-packages' '-l' '--log-filename' '--no-journald-log' '--reset-url' '--prefix' '--no-preliminary-update')
 
 
 
 
 
-_shtab_wb__h_nargs=0
-_shtab_wb___help_nargs=0
-_shtab_wb__r_nargs=0
-_shtab_wb___regenerate_nargs=0
-_shtab_wb__v_nargs=0
-_shtab_wb___version_nargs=0
-_shtab_wb__y_nargs=0
-_shtab_wb___yes_nargs=0
-_shtab_wb__p_nargs=0
-_shtab_wb___reset_packages_nargs=0
-_shtab_wb___no_journald_log_nargs=0
-_shtab_wb___reset_url_nargs=0
-_shtab_wb___no_preliminary_update_nargs=0
+_shtab_wb_release__h_nargs=0
+_shtab_wb_release___help_nargs=0
+_shtab_wb_release__r_nargs=0
+_shtab_wb_release___regenerate_nargs=0
+_shtab_wb_release__v_nargs=0
+_shtab_wb_release___version_nargs=0
+_shtab_wb_release__y_nargs=0
+_shtab_wb_release___yes_nargs=0
+_shtab_wb_release__p_nargs=0
+_shtab_wb_release___reset_packages_nargs=0
+_shtab_wb_release___no_journald_log_nargs=0
+_shtab_wb_release___reset_url_nargs=0
+_shtab_wb_release___no_preliminary_update_nargs=0
 
 
 # $1=COMP_WORDS[1]
@@ -82,7 +82,7 @@ _set_new_action() {
 #     hello="world"
 #     x="hello"
 #     ${!x} -> ${hello} -> "world"
-_shtab_wb() {
+_shtab_wb_release() {
   local completing_word="${COMP_WORDS[COMP_CWORD]}"
   local previous_word="${COMP_WORDS[COMP_CWORD-1]}"
   local completed_positional_actions
@@ -96,7 +96,7 @@ _shtab_wb() {
   local sub_parsers
   COMPREPLY=()
 
-  local prefix=_shtab_wb
+  local prefix=_shtab_wb_release
   local word_index=0
   local pos_only=0 # "--" delimeter not encountered yet
   _set_parser_defaults
@@ -158,4 +158,4 @@ _shtab_wb() {
   return 0
 }
 
-complete -o filenames -F _shtab_wb wb-release
+complete -o filenames -F _shtab_wb_release wb-release

@@ -8,14 +8,14 @@
 # See also: https://github.com/zsh-users/zsh-completions/blob/master/zsh-completions-howto.org
 
 
-_shtab_wb_commands() {
+_shtab_wb_release_commands() {
   local _commands=(
     
   )
   _describe 'wb-release commands' _commands
 }
 
-_shtab_wb_options=(
+_shtab_wb_release_options=(
   "(- : *)"{-h,--help}"[show this help message and exit]"
   {-r,--regenerate}"[regenerate factory sources.list and exit]"
   {-t,--target-release}"[upgrade release to a new target (stable or testing)]:target_release:"
@@ -30,26 +30,26 @@ _shtab_wb_options=(
 )
 
 # guard to ensure default positional specs are added only once per session
-_shtab_wb_defaults_added=0
+_shtab_wb_release_defaults_added=0
 
 
-_shtab_wb() {
+_shtab_wb_release() {
   local context state line curcontext="$curcontext" one_or_more='(*)' remainder='(-)*:' default='*::: :->wb-release'
 
   # Add default positional/remainder specs only if none exist, and only once per session
-  if (( ! _shtab_wb_defaults_added )); then
-    if (( ${_shtab_wb_options[(I)${(q)one_or_more}*]} +          ${_shtab_wb_options[(I)${(q)remainder}*]} +          ${_shtab_wb_options[(I)${(q)default}]} == 0 )); then
-      _shtab_wb_options+=(': :_shtab_wb_commands' '*::: :->wb-release')
+  if (( ! _shtab_wb_release_defaults_added )); then
+    if (( ${_shtab_wb_release_options[(I)${(q)one_or_more}*]} +          ${_shtab_wb_release_options[(I)${(q)remainder}*]} +          ${_shtab_wb_release_options[(I)${(q)default}]} == 0 )); then
+      _shtab_wb_release_options+=(': :_shtab_wb_release_commands' '*::: :->wb-release')
     fi
-    _shtab_wb_defaults_added=1
+    _shtab_wb_release_defaults_added=1
   fi
-  _arguments -C -s $_shtab_wb_options
+  _arguments -C -s $_shtab_wb_release_options
 
   case $state in
     wb-release)
       words=($line[1] "${words[@]}")
       (( CURRENT += 1 ))
-      curcontext="${curcontext%:*:*}:_shtab_wb-$line[1]:"
+      curcontext="${curcontext%:*:*}:_shtab_wb_release-$line[1]:"
       case $line[1] in
         
       esac
@@ -62,9 +62,9 @@ typeset -A opt_args
 
 if [[ $zsh_eval_context[-1] == eval ]]; then
   # eval/source/. command, register function for later
-  compdef _shtab_wb -N wb-release
+  compdef _shtab_wb_release -N wb-release
 else
   # autoload from fpath, call function directly
-  _shtab_wb "$@"
+  _shtab_wb_release "$@"
 fi
 
