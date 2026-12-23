@@ -191,8 +191,37 @@ Package: src:curl src:ngtcp2 src:nghttp3
 Pin: release o=Debian Backports,n=trixie-backports
 Pin-Priority: 502"""
 
-# Wiren Board network-manager is not installable until trixie-backports is enabled (it needs
-# libcurl4-gnutls from there), and apt does not fall back to the trixie one on its own: it takes
+# Wiren Board packages (wb-homeui-backend, wb-cloud-agent, wb-mqtt-alice) depend on
+# curl (>= 8.15.0), while trixie has 8.14, so the curl binary has to come from trixie-backports
+# from the very first stage. Without it apt keeps them back, and on testing the packages that
+# Break the old wb-mqtt-homeui are kept back with them; the old wb-mqtt-serial keeps the bullseye
+# libcurl4, and through libldap-2.4-2 and libgnutls30 the bullseye libnettle8, which apt 3.0
+# Conflicts with. On armhf, where libnettle8 was renamed to libnettle8t64, apt then resolves it
+# by removing apt itself (SOFT-7998).
+#
+# Only the OpenSSL flavour is taken from there: libcurl4t64 keeps its name in trixie-backports and
+# declares Breaks/Replaces on bullseye libcurl4 itself. The other OpenSSL-flavour binaries go with it:
+# trixie libcurl4-openssl-dev depends on exactly its own libcurl4t64 version, so left on trixie it
+# would be removed. The GnuTLS flavour must not come from there
+# before the last stage (see upgrade_curl_from_backports): trixie-backports libcurl3t64-gnutls is a
+# transitional package for libcurl4-gnutls, so the GnuTLS flavour is not pinned here, and
+# libcurl4-gnutls is pinned away in case anything else depends on it.
+EARLY_BACKPORTS_CURL_PIN = """
+
+Package: curl libcurl4t64 libcurl4-openssl-dev libcurl4-doc
+Pin: release o=Debian Backports,n=trixie-backports
+Pin-Priority: 502
+
+Package: src:ngtcp2 src:nghttp3
+Pin: release o=Debian Backports,n=trixie-backports
+Pin-Priority: 502
+
+Package: libcurl4-gnutls
+Pin: release o=Debian Backports,n=trixie-backports
+Pin-Priority: -1"""
+
+# Wiren Board network-manager is not installable until the last stage (it needs libcurl4-gnutls,
+# pinned away until then), and apt does not fall back to the trixie one on its own: it takes
 # the highest-priority candidate, finds it unsatisfiable and schedules network-manager for removal
 # instead. So it is pinned away until the last stage, where it is installed as a regular upgrade
 # over the trixie one (1.52.1-1-wb100 > 1.52.1-1).
@@ -220,8 +249,8 @@ def _write_temp_upgrade_sources(filename, trusted=False, backports=False):
         f.write(sources)
 
 
-def create_temp_apt_configs(backports=False):
-    _write_temp_upgrade_sources(TEMP_UPGRADE_SOURCES_LIST, trusted=False, backports=backports)
+def create_temp_apt_configs(gnutls_curl_from_backports=False):
+    _write_temp_upgrade_sources(TEMP_UPGRADE_SOURCES_LIST, trusted=False, backports=True)
 
     logger.info("Creating temp apt preferences for Trixie on %s", TEMP_UPGRADE_APT_PREFERENCES)
     preferences = textwrap.dedent(
@@ -247,7 +276,10 @@ def create_temp_apt_configs(backports=False):
         Pin-Priority: 100"""
     ).strip()
 
-    preferences += BACKPORTS_CURL_PIN if backports else WB_NETWORK_MANAGER_PIN
+    if gnutls_curl_from_backports:
+        preferences += BACKPORTS_CURL_PIN
+    else:
+        preferences += EARLY_BACKPORTS_CURL_PIN + WB_NETWORK_MANAGER_PIN
 
     with open(TEMP_UPGRADE_APT_PREFERENCES, "w", encoding="utf-8") as f:
         f.write(preferences)
@@ -287,8 +319,8 @@ def is_debian_archive_keyring_recent_enough(min_version=MIN_DEBIAN_ARCHIVE_KEYRI
 
 def upgrade_curl_from_backports(assume_yes):
     # Wiren Board network-manager depends on libcurl4-gnutls (>= 8.20.0-3~), which is available
-    # in trixie-backports only, so the curl stack has to come from there. But the upgrade cannot
-    # go from bullseye to trixie-backports curl in one step: bullseye ships libcurl3-gnutls,
+    # in trixie-backports only, so the GnuTLS curl flavour has to come from there. But the upgrade
+    # cannot go from bullseye to trixie-backports curl in one step: bullseye ships libcurl3-gnutls,
     # trixie renamed it to libcurl3t64-gnutls, and trixie-backports (curl 8.21) renamed it once
     # again to libcurl4-gnutls. libcurl4-gnutls declares Breaks/Replaces on libcurl3t64-gnutls
     # only, so nothing tells apt to remove the bullseye libcurl3-gnutls. If it survives until
@@ -296,16 +328,22 @@ def upgrade_curl_from_backports(assume_yes):
     # the whole dist-upgrade dies (apt-get install -f then retries the very same unpack and dies
     # too).
     #
-    # So the curl upgrade is split in two: the earlier stages take curl from trixie, where
+    # So the GnuTLS curl upgrade is split in two: the earlier stages take it from trixie, where
     # libcurl3t64-gnutls does declare Breaks/Replaces on libcurl3-gnutls and apt removes the
     # bullseye package properly, and this stage takes it from trixie-backports, where
     # libcurl4-gnutls declares them on libcurl3t64-gnutls. Every rename is handled by the
-    # metadata of the package doing it, no forced removals needed.
+    # metadata of the package doing it, no forced removals needed. The OpenSSL flavour and the
+    # curl binary are already taken from trixie-backports on the earlier stages
+    # (see EARLY_BACKPORTS_CURL_PIN).
     #
     # Wiren Board network-manager (1.52.1-1-wb100) is newer than the trixie one (1.52.1-1)
     # installed on the first stage, so it is a plain upgrade here, not a downgrade.
-    logger.info("Enabling trixie-backports to upgrade curl and Wiren Board network-manager")
-    create_temp_apt_configs(backports=True)
+    #
+    # trixie-backports is in the sources since the first stage, so only the pins change here. The
+    # package lists are still refreshed: the previous stages may take long, and trixie-backports
+    # curl changes often, so the mirror may have dropped the version the old lists point to.
+    logger.info("Taking all of curl from trixie-backports to upgrade Wiren Board network-manager")
+    create_temp_apt_configs(gnutls_curl_from_backports=True)
     apt_update()
     apt_upgrade(dist=True, assume_yes=assume_yes)
 
@@ -598,7 +636,7 @@ def main_upgrade(assume_yes):
         apt_update()
         apt_upgrade(dist=True, assume_yes=assume_yes, options=immediate_configure_off)
 
-        logger.info("Performing actual upgrade - third stage (curl from trixie-backports)")
+        logger.info("Performing actual upgrade - third stage (trixie-backports curl for WB network-manager)")
         upgrade_curl_from_backports(assume_yes)
 
     logger.info("Enabling services which were possibly disabled during update")
