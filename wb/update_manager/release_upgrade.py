@@ -185,9 +185,12 @@ TEMP_UPGRADE_APT_CONFIG = "/etc/apt/apt.conf.d/000wb-trixie-upgrade"
 TEMP_BOOTSTRAP_SOURCES_LIST = "/etc/apt/sources.list.d/000wb-trixie-keyring-bootstrap.list"
 MIN_DEBIAN_ARCHIVE_KEYRING_VERSION = "2025.1"
 
+# Package names in the curl pins carry ":any": without it apt pins only the native architecture, and
+# on WB8 a foreign-architecture (armhf) libcurl4t64, which is Multi-Arch: same, would be left on
+# another version than the native one. wb-configs' own 50backports pins them the same way.
 BACKPORTS_CURL_PIN = """
 
-Package: src:curl src:ngtcp2 src:nghttp3
+Package: src:curl:any src:ngtcp2:any src:nghttp3:any
 Pin: release o=Debian Backports,n=trixie-backports
 Pin-Priority: 502"""
 
@@ -199,24 +202,26 @@ Pin-Priority: 502"""
 # Conflicts with. On armhf, where libnettle8 was renamed to libnettle8t64, apt then resolves it
 # by removing apt itself (SOFT-7998).
 #
-# Only the OpenSSL flavour is taken from there: libcurl4t64 keeps its name in trixie-backports and
-# declares Breaks/Replaces on bullseye libcurl4 itself. The other OpenSSL-flavour binaries go with it:
-# trixie libcurl4-openssl-dev depends on exactly its own libcurl4t64 version, so left on trixie it
-# would be removed. The GnuTLS flavour must not come from there
-# before the last stage (see upgrade_curl_from_backports): trixie-backports libcurl3t64-gnutls is a
-# transitional package for libcurl4-gnutls, so the GnuTLS flavour is not pinned here, and
-# libcurl4-gnutls is pinned away in case anything else depends on it.
+# Of curl itself only the OpenSSL flavour is taken from there: libcurl4t64 keeps its name in
+# trixie-backports and declares Breaks/Replaces on bullseye libcurl4 itself. The other OpenSSL-flavour
+# binaries go with it: trixie libcurl4-openssl-dev depends on exactly its own libcurl4t64 version, so
+# left on trixie it would be removed. ngtcp2 and nghttp3 are taken from there as whole sources,
+# because trixie-backports libcurl4t64 needs their newer libraries (libngtcp2-16 >= 1.20, trixie has
+# 1.11). The GnuTLS flavour of curl must not come from there before the last stage
+# (see upgrade_curl_from_backports): trixie-backports libcurl3t64-gnutls is a transitional package
+# for libcurl4-gnutls, so the GnuTLS flavour is not pinned here, and libcurl4-gnutls is pinned away
+# in case anything else depends on it.
 EARLY_BACKPORTS_CURL_PIN = """
 
-Package: curl libcurl4t64 libcurl4-openssl-dev libcurl4-doc
+Package: curl:any libcurl4t64:any libcurl4-openssl-dev:any libcurl4-doc:any
 Pin: release o=Debian Backports,n=trixie-backports
 Pin-Priority: 502
 
-Package: src:ngtcp2 src:nghttp3
+Package: src:ngtcp2:any src:nghttp3:any
 Pin: release o=Debian Backports,n=trixie-backports
 Pin-Priority: 502
 
-Package: libcurl4-gnutls
+Package: libcurl4-gnutls:any
 Pin: release o=Debian Backports,n=trixie-backports
 Pin-Priority: -1"""
 

@@ -366,20 +366,16 @@ def write_temp_apt_configs(tmp_path, **kwargs):
 
 
 def pin_priorities(preferences):
-    # {package line: {pinned release: priority}} from an apt preferences file
+    # {package: {pinned release: priority}} from an apt preferences file
     result = {}
     for stanza in preferences.split("\n\n"):
         fields = dict(line.split(": ", 1) for line in stanza.strip().splitlines())
-        result.setdefault(fields["Package"], {})[fields["Pin"]] = int(fields["Pin-Priority"])
+        for package in fields["Package"].split():
+            result.setdefault(package, {})[fields["Pin"]] = int(fields["Pin-Priority"])
     return result
 
 
 BACKPORTS = "release o=Debian Backports,n=trixie-backports"
-
-
-def package_pin(pins, package):
-    # {pinned release: priority} of the stanza whose Package line names the package
-    return next(pin for line, pin in pins.items() if package in line.split())
 
 
 @pytest.mark.parametrize("gnutls_curl_from_backports", [False, True])
@@ -394,14 +390,16 @@ def test_curl_binary_comes_from_backports_before_last_stage(tmp_path):
     _, preferences = write_temp_apt_configs(tmp_path)
     pins = pin_priorities(preferences)
 
-    for package in ("curl", "libcurl4t64", "libcurl4-openssl-dev", "libcurl4-doc"):
-        # libcurl4-openssl-dev depends on exactly its own libcurl4t64 version: on trixie it would be removed
-        assert package_pin(pins, package)[BACKPORTS] == 502
-    assert pins["src:ngtcp2 src:nghttp3"][BACKPORTS] == 502
+    # libcurl4-openssl-dev depends on exactly its own libcurl4t64 version: on trixie it would be removed;
+    # backports libcurl4t64 needs the backports ngtcp2 and nghttp3
+    curl_packages = ("curl", "libcurl4t64", "libcurl4-openssl-dev", "libcurl4-doc")
+    for package in curl_packages + ("src:ngtcp2", "src:nghttp3"):
+        # ":any" makes the pin cover foreign-architecture instances as well (armhf on WB8)
+        assert pins[f"{package}:any"][BACKPORTS] == 502
     # trixie-backports libcurl3t64-gnutls is transitional for libcurl4-gnutls, which dpkg can't
     # unpack over bullseye libcurl3-gnutls, so the GnuTLS flavour stays on trixie
-    assert "src:curl src:ngtcp2 src:nghttp3" not in pins
-    assert pins["libcurl4-gnutls"][BACKPORTS] == -1
+    assert "src:curl:any" not in pins
+    assert pins["libcurl4-gnutls:any"][BACKPORTS] == -1
     assert pins["src:network-manager"]["release o=wirenboard"] == -1
 
 
@@ -409,8 +407,9 @@ def test_all_curl_comes_from_backports_on_last_stage(tmp_path):
     _, preferences = write_temp_apt_configs(tmp_path, gnutls_curl_from_backports=True)
     pins = pin_priorities(preferences)
 
-    assert pins["src:curl src:ngtcp2 src:nghttp3"][BACKPORTS] == 502
-    assert "libcurl4-gnutls" not in pins
+    for package in ("src:curl", "src:ngtcp2", "src:nghttp3"):
+        assert pins[f"{package}:any"][BACKPORTS] == 502
+    assert "libcurl4-gnutls:any" not in pins
     assert "src:network-manager" not in pins
 
 
