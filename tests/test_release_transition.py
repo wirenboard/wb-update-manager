@@ -352,6 +352,85 @@ def test_keyring_bootstrap_runs_when_version_is_old():
     cleanup_mock.assert_called_once()
 
 
+def write_temp_apt_configs(tmp_path, **kwargs):
+    sources = tmp_path / "sources.list"
+    preferences = tmp_path / "preferences"
+    with patch.multiple(
+        "wb.update_manager.release_upgrade",
+        TEMP_UPGRADE_SOURCES_LIST=str(sources),
+        TEMP_UPGRADE_APT_PREFERENCES=str(preferences),
+        TEMP_UPGRADE_APT_CONFIG=str(tmp_path / "apt.conf"),
+    ):
+        release_upgrade.create_temp_apt_configs(**kwargs)
+    return sources.read_text(encoding="utf-8"), preferences.read_text(encoding="utf-8")
+
+
+def pin_priorities(preferences):
+    # {package: {pinned release: priority}} from an apt preferences file
+    result = {}
+    for stanza in preferences.split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in stanza.strip().splitlines())
+        for package in fields["Package"].split():
+            result.setdefault(package, {})[fields["Pin"]] = int(fields["Pin-Priority"])
+    return result
+
+
+BACKPORTS = "release o=Debian Backports,n=trixie-backports"
+
+
+@pytest.mark.parametrize("gnutls_curl_from_backports", [False, True])
+def test_trixie_backports_are_in_sources_on_every_stage(tmp_path, gnutls_curl_from_backports):
+    sources, _ = write_temp_apt_configs(tmp_path, gnutls_curl_from_backports=gnutls_curl_from_backports)
+
+    assert "debian trixie-backports main" in sources
+
+
+def test_curl_binary_comes_from_backports_before_last_stage(tmp_path):
+    # Wiren Board packages depend on curl (>= 8.15.0), which trixie does not have
+    _, preferences = write_temp_apt_configs(tmp_path)
+    pins = pin_priorities(preferences)
+
+    # libcurl4-openssl-dev depends on exactly its own libcurl4t64 version: on trixie it would be removed;
+    # backports libcurl4t64 needs the backports ngtcp2 and nghttp3
+    curl_packages = ("curl", "libcurl4t64", "libcurl4-openssl-dev", "libcurl4-doc")
+    for package in curl_packages + ("src:ngtcp2", "src:nghttp3"):
+        # ":any" makes the pin cover foreign-architecture instances as well (armhf on WB8)
+        assert pins[f"{package}:any"][BACKPORTS] == 502
+    # trixie-backports libcurl3t64-gnutls is transitional for libcurl4-gnutls, which dpkg can't
+    # unpack over bullseye libcurl3-gnutls, so the GnuTLS flavour stays on trixie
+    assert "src:curl:any" not in pins
+    assert pins["libcurl4-gnutls:any"][BACKPORTS] == -1
+    assert pins["src:network-manager"]["release o=wirenboard"] == -1
+
+
+def test_all_curl_comes_from_backports_on_last_stage(tmp_path):
+    _, preferences = write_temp_apt_configs(tmp_path, gnutls_curl_from_backports=True)
+    pins = pin_priorities(preferences)
+
+    for package in ("src:curl", "src:ngtcp2", "src:nghttp3"):
+        assert pins[f"{package}:any"][BACKPORTS] == 502
+    assert "libcurl4-gnutls:any" not in pins
+    assert "src:network-manager" not in pins
+
+
+def test_package_lists_are_refreshed_before_last_stage():
+    # the previous stages may take long enough for the mirror to drop the backports curl in old lists
+    steps = MagicMock()
+    with patch.multiple(
+        "wb.update_manager.release_upgrade",
+        create_temp_apt_configs=steps.create_temp_apt_configs,
+        apt_update=steps.apt_update,
+        apt_upgrade=steps.apt_upgrade,
+    ):
+        release_upgrade.upgrade_curl_from_backports(assume_yes=True)
+
+    assert steps.mock_calls == [
+        call.create_temp_apt_configs(gnutls_curl_from_backports=True),
+        call.apt_update(),
+        call.apt_upgrade(dist=True, assume_yes=True),
+    ]
+
+
 def test_keyring_version_check_uses_dpkg_comparison():
     with patch("wb.update_manager.release_upgrade.subprocess.run") as run_mock:
         run_mock.side_effect = [

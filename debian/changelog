@@ -1,3 +1,10 @@
+wb-update-manager (1.4.0-upgrade21) stable; urgency=medium
+
+  * Take curl from trixie-backports from the first stage of trixie upgrade: Wiren Board
+    packages need curl >= 8.15, and without it apt removed apt itself on WB7 testing
+
+ -- Nikolay Korotkiy <nikolay.korotkiy@wirenboard.com>  Thu, 17 Dec 2026 12:00:00 +0400
+
 wb-update-manager (1.4.0-upgrade20) stable; urgency=medium
 
   * Restore ntp.service after trixie upgrade: removing bullseye ntp masked it while
